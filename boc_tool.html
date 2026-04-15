@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>BOC Exam Study Tool</title>
+  <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <style>
+    body { font-family: Arial; background: #f3f4f6; padding: 20px; }
+    .box { background: white; padding: 20px; border-radius: 10px; max-width: 800px; margin: auto; }
+    textarea, input { width: 100%; margin-bottom: 10px; padding: 8px; }
+    button { margin: 5px; padding: 6px 10px; }
+    .quiz { white-space: pre-wrap; line-height: 1.6; }
+    .correct { color: green; }
+    .incorrect { color: red; }
+    .note-item { display: inline-flex; align-items: center; margin: 4px; }
+    .delete { background: #ffdddd; border: 1px solid red; cursor: pointer; }
+  </style>
+</head>
+<body>
+<div id="root"></div>
+
+<script type="text/babel">
+function App() {
+  const [inputText, setInputText] = React.useState("");
+  const [noteName, setNoteName] = React.useState("");
+  const [savedNotes, setSavedNotes] = React.useState([]);
+
+  const [tokens, setTokens] = React.useState([]);
+  const [answers, setAnswers] = React.useState({});
+  const [correctAnswers, setCorrectAnswers] = React.useState({});
+  const [score, setScore] = React.useState(null);
+  const [checked, setChecked] = React.useState(false);
+
+  React.useEffect(() => {
+    const saved = JSON.parse(localStorage.getItem("boc_note_sets") || "[]");
+    setSavedNotes(saved);
+  }, []);
+
+  const saveNotes = () => {
+    if (!noteName) return alert("Enter a name");
+    const updated = [...savedNotes.filter(n => n.name !== noteName), { name: noteName, content: inputText }];
+    localStorage.setItem("boc_note_sets", JSON.stringify(updated));
+    setSavedNotes(updated);
+  };
+
+  const loadNotes = (content) => setInputText(content);
+
+  const deleteNotes = (name) => {
+    const updated = savedNotes.filter(n => n.name !== name);
+    localStorage.setItem("boc_note_sets", JSON.stringify(updated));
+    setSavedNotes(updated);
+  };
+
+  const generateQuiz = () => {
+    const split = inputText.split(/(\s+|[^a-zA-Z\s]+)/);
+    let newTokens = [], key = {};
+    split.forEach((t,i)=>{
+      if (/^[a-zA-Z]+$/.test(t) && t.length>4 && Math.random()<0.4){
+        newTokens.push({type:"blank", id:i});
+        key[i]=t;
+      } else newTokens.push({type:"text", value:t});
+    });
+    setTokens(newTokens);
+    setCorrectAnswers(key);
+    setAnswers({});
+    setChecked(false);
+    setScore(null);
+  };
+
+  const checkAnswers = () => {
+    let correct=0, total=Object.keys(correctAnswers).length;
+    Object.entries(correctAnswers).forEach(([id,word])=>{
+      if((answers[id]||"").toLowerCase()===word.toLowerCase()) correct++;
+    });
+    setScore({correct,total});
+    setChecked(true);
+  };
+
+  return (
+    <div className="box">
+      <h2>BOC Exam Study Tool</h2>
+
+      <input placeholder="Note set name"
+        value={noteName}
+        onChange={e=>setNoteName(e.target.value)}
+      />
+
+      <textarea rows="5"
+        placeholder="Paste notes..."
+        value={inputText}
+        onChange={e=>setInputText(e.target.value)}
+      />
+
+      <button onClick={saveNotes}>Save</button>
+
+      <div>
+        {savedNotes.map((n,i)=>(
+          <div key={i} className="note-item">
+            <button onClick={()=>loadNotes(n.content)}>{n.name}</button>
+            <button className="delete" onClick={()=>deleteNotes(n.name)}>✕</button>
+          </div>
+        ))}
+      </div>
+
+      <hr/>
+
+      <button onClick={generateQuiz}>Generate Quiz</button>
+      <button onClick={checkAnswers}>Check Answers</button>
+
+      <div className="quiz" style={{marginTop:"10px"}}>
+        {tokens.map((t,i)=>{
+          if(t.type==="text") return <span key={i}>{t.value}</span>;
+          const isCorrect = (answers[t.id]||"").toLowerCase() === (correctAnswers[t.id]||"").toLowerCase();
+          return (
+            <span key={i}>
+              <input
+                value={answers[t.id]||""}
+                onChange={e=>setAnswers({...answers,[t.id]:e.target.value})}
+                disabled={checked}
+                style={{width:"80px"}}
+              />
+              {checked && (
+                <span className={isCorrect ? "correct":"incorrect"}>
+                  {isCorrect ? " ✓" : " ✗ "+correctAnswers[t.id]}
+                </span>
+              )}
+            </span>
+          );
+        })}
+      </div>
+
+      {score && (
+        <h3>
+          Score: {score.correct}/{score.total} ({Math.round(score.correct/score.total*100)}%)
+        </h3>
+      )}
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+</script>
+</body>
+</html>
