@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>BOC Exam Study Tool Pro</title>
+  <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <style>
+    :root {
+      --primary: #4f772d;
+      --primary-light: #90a955;
+      --bg: #f6f9f4;
+      --white: #ffffff;
+      --text: #31572c;
+      --border: #d8e2dc;
+    }
+
+    body { 
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; 
+      background: var(--bg); 
+      color: var(--text);
+      padding: 40px 20px; 
+      margin: 0;
+    }
+
+    .container { 
+      background: var(--white); 
+      padding: 30px; 
+      border-radius: 16px; 
+      max-width: 900px; 
+      margin: auto; 
+      box-shadow: 0 10px 25px rgba(0,0,0,0.05);
+    }
+
+    h2 { color: var(--primary); margin-top: 0; }
+    
+    .section { margin-bottom: 25px; }
+
+    textarea, .text-input { 
+      width: 100%; 
+      box-sizing: border-box;
+      border: 2px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      font-size: 16px;
+      transition: border-color 0.3s;
+      outline: none;
+    }
+
+    textarea:focus, .text-input:focus { border-color: var(--primary-light); }
+
+    .controls { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin: 15px 0; }
+
+    button { 
+      background: var(--primary); 
+      color: white; 
+      border: none; 
+      padding: 10px 20px; 
+      border-radius: 8px; 
+      cursor: pointer; 
+      font-weight: 600;
+      transition: transform 0.1s, opacity 0.2s;
+    }
+
+    button:hover { opacity: 0.9; }
+    button:active { transform: scale(0.98); }
+    
+    button.secondary { background: var(--primary-light); }
+    button.delete { background: #e63946; padding: 4px 8px; }
+
+    .slider-container {
+      flex-grow: 1;
+      min-width: 200px;
+      background: #edf2f4;
+      padding: 10px 15px;
+      border-radius: 8px;
+    }
+
+    .slider-container label { display: block; font-size: 12px; font-weight: bold; margin-bottom: 5px; }
+
+    .note-tag { 
+      display: inline-flex; 
+      align-items: center; 
+      background: #ecf3e9; 
+      padding: 5px 12px; 
+      border-radius: 20px; 
+      margin: 5px;
+      border: 1px solid var(--primary-light);
+    }
+    
+    .note-tag span { margin-right: 8px; cursor: pointer; font-size: 14px; }
+
+    .quiz { 
+      white-space: pre-wrap; 
+      line-height: 2; 
+      background: #fafaf9;
+      padding: 20px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+    }
+
+    .blank-input {
+      border: none;
+      border-bottom: 2px solid var(--primary-light);
+      background: transparent;
+      text-align: center;
+      color: var(--primary);
+      font-weight: bold;
+      padding: 0 4px;
+      margin: 0 4px;
+      outline: none;
+    }
+
+    .correct { color: #2d6a4f; font-weight: bold; margin-left: 4px; }
+    .incorrect { color: #bc4749; font-weight: bold; margin-left: 4px; }
+    
+    .score-card {
+      background: var(--primary);
+      color: white;
+      padding: 15px;
+      border-radius: 12px;
+      text-align: center;
+      margin-top: 20px;
+    }
+  </style>
+</head>
+<body>
+<div id="root"></div>
+
+<script type="text/babel">
+function App() {
+  const [inputText, setInputText] = React.useState("");
+  const [noteName, setNoteName] = React.useState("");
+  const [savedNotes, setSavedNotes] = React.useState([]);
+  const [difficulty, setDifficulty] = React.useState(30); // Percentage
+
+  const [tokens, setTokens] = React.useState([]);
+  const [answers, setAnswers] = React.useState({});
+  const [correctAnswers, setCorrectAnswers] = React.useState({});
+  const [score, setScore] = React.useState(null);
+  const [checked, setChecked] = React.useState(false);
+
+  React.useEffect(() => {
+    const saved = JSON.parse(localStorage.getItem("boc_note_sets") || "[]");
+    setSavedNotes(saved);
+  }, []);
+
+  const saveNotes = () => {
+    if (!noteName || !inputText) return alert("Enter a name and some content");
+    const updated = [...savedNotes.filter(n => n.name !== noteName), { name: noteName, content: inputText }];
+    localStorage.setItem("boc_note_sets", JSON.stringify(updated));
+    setSavedNotes(updated);
+    setNoteName("");
+  };
+
+  const loadNotes = (content, name) => {
+    setInputText(content);
+    setNoteName(name);
+  };
+
+  const deleteNotes = (name) => {
+    const updated = savedNotes.filter(n => n.name !== name);
+    localStorage.setItem("boc_note_sets", JSON.stringify(updated));
+    setSavedNotes(updated);
+  };
+
+  const generateQuiz = () => {
+    // Regex splits by words, keeping whitespace and punctuation separate
+    const rawTokens = inputText.split(/(\s+|[,.!?;:()])/);
+    let newTokens = [];
+    let key = {};
+    let i = 0;
+
+    const prob = difficulty / 100;
+
+    while (i < rawTokens.length) {
+      const token = rawTokens[i];
+      const isWord = /^[a-zA-Z]{3,}$/.test(token);
+
+      // Randomly decide to create a blank if it's a word
+      if (isWord && Math.random() < prob) {
+        // Decide if it's a phrase (2-3 words) or a single word
+        const phraseLength = Math.random() > 0.7 ? (Math.random() > 0.5 ? 3 : 2) : 1;
+        let phraseParts = [];
+        let tempIndex = i;
+        let wordCount = 0;
+
+        // Look ahead to capture words for a phrase, skipping whitespace
+        while (tempIndex < rawTokens.length && wordCount < phraseLength) {
+          const t = rawTokens[tempIndex];
+          if (/^[a-zA-Z]+$/.test(t)) {
+            phraseParts.push(t);
+            wordCount++;
+          } else if (/\s+/.test(t)) {
+            phraseParts.push(t);
+          } else {
+            break; // Stop at punctuation
+          }
+          tempIndex++;
+        }
+
+        const fullPhrase = phraseParts.join("");
+        newTokens.push({ type: "blank", id: i, width: fullPhrase.length });
+        key[i] = fullPhrase.trim();
+        i = tempIndex; // Move main loop index to end of phrase
+      } else {
+        newTokens.push({ type: "text", value: token });
+        i++;
+      }
+    }
+
+    setTokens(newTokens);
+    setCorrectAnswers(key);
+    setAnswers({});
+    setChecked(false);
+    setScore(null);
+  };
+
+  const checkAnswers = () => {
+    let correct = 0;
+    const total = Object.keys(correctAnswers).length;
+    if (total === 0) return;
+
+    Object.entries(correctAnswers).forEach(([id, word]) => {
+      const userAns = (answers[id] || "").trim().toLowerCase();
+      const actualAns = word.toLowerCase();
+      if (userAns === actualAns) correct++;
+    });
+    setScore({ correct, total });
+    setChecked(true);
+  };
+
+  return (
+    <div className="container">
+      <h2>BOC Exam Study Tool Pro</h2>
+
+      <div className="section">
+        <input 
+          className="text-input"
+          placeholder="Note set name (e.g., Lower Extremity Anatomy)"
+          value={noteName}
+          onChange={e=>setNoteName(e.target.value)}
+        />
+        <textarea rows="6"
+          placeholder="Paste your study notes here..."
+          value={inputText}
+          onChange={e=>setInputText(e.target.value)}
+        />
+        <div className="controls">
+          <button onClick={saveNotes}>Save Note Set</button>
+          <div className="slider-container">
+            <label>Quiz Difficulty (Blank Density): {difficulty}%</label>
+            <input 
+              type="range" min="10" max="70" step="5" 
+              value={difficulty} 
+              onChange={e => setDifficulty(e.target.value)}
+              style={{width: '100%'}}
+            />
+          </div>
+        </div>
+      </div>
+
+      <div className="section">
+        {savedNotes.map((n,i)=>(
+          <div key={i} className="note-tag">
+            <span onClick={()=>loadNotes(n.content, n.name)}>{n.name}</span>
+            <button className="delete" onClick={()=>deleteNotes(n.name)}>✕</button>
+          </div>
+        ))}
+      </div>
+
+      <hr style={{border: '0', borderTop: '1px solid var(--border)', margin: '30px 0'}}/>
+
+      <div className="controls">
+        <button className="secondary" onClick={generateQuiz} disabled={!inputText}>
+          Generate Quiz
+        </button>
+        {tokens.length > 0 && (
+          <button className="secondary" onClick={checkAnswers}>Check Answers</button>
+        )}
+      </div>
+
+      {tokens.length > 0 && (
+        <div className="quiz">
+          {tokens.map((t, i) => {
+            if (t.type === "text") return <span key={i}>{t.value}</span>;
+            
+            const isCorrect = (answers[t.id] || "").trim().toLowerCase() === (correctAnswers[t.id] || "").toLowerCase();
+            
+            return (
+              <span key={i}>
+                <input
+                  className="blank-input"
+                  value={answers[t.id] || ""}
+                  onChange={e => setAnswers({ ...answers, [t.id]: e.target.value })}
+                  disabled={checked}
+                  style={{ width: `${Math.max(40, t.width * 10)}px` }}
+                />
+                {checked && (
+                  <span className={isCorrect ? "correct" : "incorrect"}>
+                    {isCorrect ? "✓" : `✗ ${correctAnswers[t.id]}`}
+                  </span>
+                )}
+              </span>
+            );
+          })}
+        </div>
+      )}
+
+      {score && (
+        <div className="score-card">
+          <h3>
+            Your Score: {score.correct} / {score.total} ({Math.round(score.correct / score.total * 100)}%)
+          </h3>
+          <p>{score.correct === score.total ? "Perfect! You're ready for the exam!" : "Keep practicing!"}</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+</script>
+</body>
+</html>
